@@ -397,7 +397,7 @@ fi
 swiftc \
   "${SWIFT_FILES[@]}" \
   -o "${BIN}" \
-  -sdk "$(xcrun --show-sdk-path)" \
+  -sdk "$(xcrun --sdk macosx --show-sdk-path)" \
   -target arm64-apple-macos13 \
   -parse-as-library \
   -Xlinker -rpath -Xlinker @executable_path/../Frameworks
@@ -450,6 +450,10 @@ cp "${VENDOR_RG}" "${HELPER_DIR}/bin/rg"
 chmod +x "${HELPER_DIR}/bin/rg"
 
 mkdir -p "${APP}/Contents/Frameworks"
+# Background service: the app registers this LaunchAgent itself (SMAppService).
+mkdir -p "${APP}/Contents/Library/LaunchAgents"
+cp "${ROOT}/Resources/LaunchAgents/com.dwkns.MailExporter.background.plist" \
+  "${APP}/Contents/Library/LaunchAgents/"
 echo "Signing…"
 HELPER_ENGINE="${HELPER_DIR}/MailExporterEngine"
 ENT="${ROOT}/build/MailExporter.entitlements"

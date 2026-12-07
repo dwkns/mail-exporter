@@ -182,12 +182,38 @@ struct UpdatesPreferencesView: View {
 
 struct AdvancedPreferencesView: View {
     @ObservedObject private var prefs = AppPreferences.shared
+    @State private var backgroundOn = BackgroundService.isEnabled
+    @State private var backgroundNote = BackgroundService.statusText
     @EnvironmentObject private var store: JobsStore
     @State private var showingResetAlert = false
     @State private var mcpStatus = ""
 
     var body: some View {
         SettingsPane {
+            VStack(alignment: .leading, spacing: 4) {
+                Toggle("Keep running in the background", isOn: $backgroundOn)
+                    .onChange(of: backgroundOn) { on in
+                        if let err = BackgroundService.setEnabled(on) {
+                            backgroundNote = err
+                        } else {
+                            backgroundNote = BackgroundService.statusText
+                        }
+                    }
+
+                Text("Starts MailExporter at login and keeps it running with no window, so Cursor and Claude can always reach it. Closing the window or pressing ⌘Q leaves it running. Quit MailExporter Completely (⌥⌘Q, or the menu bar icon) stops it until you log in again.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.leading, 20)
+                Text(backgroundNote)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.leading, 20)
+            }
+
+            Divider()
+
             VStack(alignment: .leading, spacing: 4) {
                 Toggle("Debug Mode", isOn: $prefs.debugMode)
 

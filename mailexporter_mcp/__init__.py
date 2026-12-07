@@ -217,7 +217,11 @@ def _ask_app(req: dict[str, Any]) -> dict[str, Any]:
         return once()
     except (FileNotFoundError, ConnectionRefusedError, OSError):
         if _APP_BUNDLE.is_dir():
-            subprocess.run(["/usr/bin/open", "-a", str(_APP_BUNDLE)], check=False)
+            # -g -j: start in the background with no window and no focus steal.
+            subprocess.run(
+                ["/usr/bin/open", "-g", "-j", "-a", str(_APP_BUNDLE), "--args", "--background"],
+                check=False,
+            )
         for _ in range(40):
             time.sleep(0.25)
             try:

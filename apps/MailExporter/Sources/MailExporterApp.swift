@@ -9,6 +9,7 @@ extension Notification.Name {
     static let mailExporterConfirmExportAll = Notification.Name("mailExporterConfirmExportAll")
     static let mailExporterPermissionsChanged = Notification.Name("mailExporterPermissionsChanged")
     static let mailExporterExternalExport = Notification.Name("mailExporterExternalExport")
+    static let mailExporterOpenWindow = Notification.Name("mailExporterOpenWindow")
 }
 
 enum MailExporterURL {
@@ -60,6 +61,16 @@ struct MailExporterApp: App {
         // (matching: [] left the window behind on cold-start drops.)
         .handlesExternalEvents(matching: ["*"])
         .commands {
+            CommandGroup(replacing: .appTermination) {
+                Button("Close Window and Keep Running") {
+                    AppDelegate.hideWindowKeepRunning()
+                }
+                .keyboardShortcut("q")
+                Button("Quit MailExporter Completely") {
+                    NSApp.terminate(nil)
+                }
+                .keyboardShortcut("q", modifiers: [.command, .option])
+            }
             CommandGroup(replacing: .newItem) {
                 Button("New Project") {
                     NotificationCenter.default.post(name: .mailExporterNewExport, object: nil)
@@ -105,11 +116,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             )
             exit(2)
         }
-        NSApp.setActivationPolicy(.regular)
+        // The background copy (started by launchd) yields to a running app, so two never fight over the socket.
+        if BackgroundService.launchedInBackground && BackgroundService.otherInstanceRunning() {
+            exit(0)
+        }
+        NSApp.setActivationPolicy(BackgroundService.launchedInBackground ? .accessory : .regular)
         NSWindow.allowsAutomaticWindowTabbing = false
         AppCommandServer.start()
         EngineBridge.prewarm()
         ScheduledExport.remove()
+        StatusMenu.shared.install()
+        BackgroundService.registerOnFirstRun()
+        NotificationCenter.default.addObserver(
+            forName: NSWindow.willCloseNotification, object: nil, queue: .main
+        ) { _ in
+            DispatchQueue.main.async { Self.dropToBackgroundIfNoWindows() }
+        }
+        if BackgroundService.launchedInBackground {
+            Self.keepWindowHidden = true
+            NotificationCenter.default.addObserver(
+                forName: NSWindow.didExposeNotification, object: nil, queue: .main
+            ) { _ in
+                MainActor.assumeIsolated { Self.hideMainWindowsIfStillBackground() }
+            }
+            for delay in [0.0, 0.1, 0.3, 0.8] {
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                    Self.hideMainWindowsIfStillBackground()
+                }
+            }
+        }
         // Finder sometimes passes paths as argv when launching by drop.
         let argvFiles = CommandLine.arguments.dropFirst().compactMap { arg -> URL? in
             if arg.hasPrefix("-") { return nil }
@@ -122,7 +157,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !argvFiles.isEmpty {
             ComposeInbox.shared.enqueue(Array(argvFiles))
         }
-        Self.bringToForegroundRepeatedly()
+        if !BackgroundService.launchedInBackground {
+            Self.bringToForegroundRepeatedly()
+        }
     }
 
     /// Dock / Finder drop onto the app icon (and `open -a MailExporter file.md`).
@@ -156,12 +193,49 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         _ sender: NSApplication,
         hasVisibleWindows flag: Bool
     ) -> Bool {
-        Self.focusMainWindow()
+        Self.showWindow()
         return true
     }
 
+    /// Closing the window leaves MailExporter running so agents keep working.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
-        true
+        false
+    }
+
+    /// True until the first time the window is asked for after a background launch.
+    static var keepWindowHidden = false
+
+    static func hideMainWindowsIfStillBackground() {
+        guard keepWindowHidden else { return }
+        for win in mainWindows() where win.isVisible { win.orderOut(nil) }
+    }
+
+    /// Window shown on request: menu bar item, Dock icon, or opening the app again.
+    static func showWindow() {
+        keepWindowHidden = false
+        focusMainWindow()
+        // A window closed with the red button may need SwiftUI to rebuild it.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+            if !mainWindows().contains(where: { $0.isVisible }) {
+                NotificationCenter.default.post(name: .mailExporterOpenWindow, object: nil)
+            }
+        }
+    }
+
+    /// ⌘Q: close the window, keep the engine and socket alive.
+    static func hideWindowKeepRunning() {
+        guard BackgroundService.isEnabled else {
+            NSApp.terminate(nil)
+            return
+        }
+        for win in NSApp.windows where win.isVisible && win.contentView != nil { win.close() }
+        dropToBackgroundIfNoWindows()
+    }
+
+    /// No visible windows: hide the Dock icon too.
+    static func dropToBackgroundIfNoWindows() {
+        let anyVisible = NSApp.windows.contains { $0.isVisible && $0.contentView != nil && !$0.className.contains("StatusBar") }
+        if !anyVisible { NSApp.setActivationPolicy(.accessory) }
     }
 
     /// Bring MailExporter in front of Finder/Mail on cold start. The SwiftUI

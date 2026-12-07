@@ -13,7 +13,7 @@ struct ContentView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onAppear {
-            AppDelegate.focusMainWindow()
+            if !AppDelegate.keepWindowHidden { AppDelegate.focusMainWindow() }
             store.refreshMailAccess()
             drainPendingDrafts()
         }
