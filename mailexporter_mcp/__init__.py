@@ -192,6 +192,25 @@ _APP_SOCKET = Path.home() / "Library/Application Support/MailExporter/cmd.sock"
 _APP_BUNDLE = Path("/Applications/MailExporter.app")
 
 
+_BACKGROUND_LABEL = "com.dwkns.MailExporter.background"
+
+
+def _start_app_in_background() -> None:
+    """Start the app with no window. Prefer its LaunchAgent so launchd keeps it up."""
+    kick = subprocess.run(
+        ["/bin/launchctl", "kickstart", f"gui/{os.getuid()}/{_BACKGROUND_LABEL}"],
+        check=False,
+        capture_output=True,
+    )
+    if kick.returncode == 0:
+        return
+    # -g -j: no focus steal, no window.
+    subprocess.run(
+        ["/usr/bin/open", "-g", "-j", "-a", str(_APP_BUNDLE), "--args", "--background"],
+        check=False,
+    )
+
+
 def _ask_app(req: dict[str, Any]) -> dict[str, Any]:
     """Ask the MailExporter app to do the work. This process does not read Mail."""
 
@@ -217,11 +236,7 @@ def _ask_app(req: dict[str, Any]) -> dict[str, Any]:
         return once()
     except (FileNotFoundError, ConnectionRefusedError, OSError):
         if _APP_BUNDLE.is_dir():
-            # -g -j: start in the background with no window and no focus steal.
-            subprocess.run(
-                ["/usr/bin/open", "-g", "-j", "-a", str(_APP_BUNDLE), "--args", "--background"],
-                check=False,
-            )
+            _start_app_in_background()
         for _ in range(40):
             time.sleep(0.25)
             try:

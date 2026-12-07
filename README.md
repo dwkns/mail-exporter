@@ -21,7 +21,7 @@ System Settings → Privacy & Security → Full Disk Access
 
 | How you run it | Grant access to |
 |----------------|-----------------|
-| MailExporter.app | **MailExporter** |
+| MailExporter.app (also when running in the background) | **MailExporter** |
 | `python3 -m engine` from Terminal | **Terminal** (or iTerm) |
 | MCP inside Cursor | **Cursor** |
 | MCP inside Claude Desktop / Cowork | **Claude** |
@@ -38,6 +38,8 @@ open /Applications/MailExporter.app
 The build produces a self-contained app: Swift UI plus a bundled `MailExporterEngine` (no Homebrew Python or `rg` at runtime).
 
 - **Export** — one pane: job list (scrolls) plus an always-visible drop zone at the bottom. Add/Edit open a sheet. Drop Markdown to open an Apple Mail **draft** (never sends). The window title bar is empty (traffic lights stay); the in-pane heading is **Mail Exporter** with the app icon.
+
+**Runs in the background.** On first launch the app registers itself as a per-user LaunchAgent (`com.dwkns.MailExporter.background`, Login Items & Extensions) and keeps running with no window, so the MCP helper always reaches it. Closing the window or ⌘Q only hides the UI. **Quit MailExporter Completely** (⌥⌘Q, or the menu bar envelope icon) stops it until next login; the next agent call starts it again, windowless. Turn it off in Settings → Advanced → Keep running in the background. A crash is restarted by launchd; a clean quit is not.
 
 Jobs are stored in the private iCloud container `iCloud.com.dwkns.MailExporter` when this Mac’s signed build has the iCloud entitlement. Otherwise they stay at:
 
